@@ -159,11 +159,10 @@ export async function recordStellarPayment(input: {
  * Opens a QR checkout for the sale's balance. Calling it again for the same
  * sale returns the open request instead of creating a second one.
  */
-export async function createPaymentRequest(transactionId: string): Promise<PaymentRequest> {
-export function createPaymentRequest(
+export async function createPaymentRequest(
   transactionId: string,
   requestedMemo?: string,
-): PaymentRequest {
+): Promise<PaymentRequest> {
   const sale = pendingSale(transactionId);
   if (sale.balanceCents <= 0) throw badRequest('Nothing left to pay on this sale');
   const open = PaymentRequestModel.findOpenForTransaction(sale.id);
@@ -172,24 +171,21 @@ export function createPaymentRequest(
   const destination = merchantAccount();
   const asset = configuredAsset();
   const amount = centsToAssetAmount(sale.balanceCents, await getAssetRate());
-  // Keep the checkout unique AND readable: merchant name + total + reference
-  // in a MEMO_TEXT that never exceeds Stellar's 28-byte limit.
-  const memo = buildCheckoutMemo({
-    merchantName: config.store.name,
-    totalCents: sale.balanceCents,
-    reference: sale.reference,
-    unique: randomToken(4),
-  });
-  const amount = centsToAssetAmount(sale.balanceCents, config.stellar.assetRate);
-  // Validate merchant-supplied memos at the boundary: the wallet builds the
-  // transaction envelope from the URI below and Stellar rejects an oversized
-  // MEMO_TEXT with a cryptic error.
-  let memo = `SP${randomToken(10)}`; // 12 bytes, well within the 28-byte limit.
+  // Validate merchant-supplied memos at the boundary; otherwise build a
+  // unique human-readable MEMO_TEXT within Stellar's 28-byte limit.
+  let memo: string;
   if (requestedMemo) {
     memo = validateStellarMemo(requestedMemo, 'Stellar text memo');
     if (PaymentRequestModel.findByMemo(memo)) {
       throw conflict('This memo is already used by another payment request');
     }
+  } else {
+    memo = buildCheckoutMemo({
+      merchantName: config.store.name,
+      totalCents: sale.balanceCents,
+      reference: sale.reference,
+      unique: randomToken(4),
+    });
   }
   const expiresAt = new Date(Date.now() + config.stellar.paymentTtlMinutes * 60_000).toISOString();
 

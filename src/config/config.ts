@@ -162,6 +162,7 @@ if (config.verification.tokenTtlHours <= 0) {
 }
 if (config.outbox.pollIntervalMs <= 0 || config.outbox.maxAttempts <= 0) {
   throw new Error('OUTBOX_POLL_INTERVAL_MS and OUTBOX_MAX_ATTEMPTS must be greater than 0');
+}
 if (config.store.feeRateBps < 0 || config.store.feeRateBps > 10_000) {
   throw new Error('FEE_RATE_BPS must be between 0 and 10000');
 }
