@@ -13,13 +13,13 @@ const PREFIX = 'stellarpos-';
  * Falls back to VACUUM INTO for runtimes without backup(). Returns the backup
  * path. Keeps only the newest `keep` backups in that folder.
  */
-export function backupDatabase(dir = config.backup.dir, keep = config.backup.keep): string {
+export async function backupDatabase(dir = config.backup.dir, keep = config.backup.keep): Promise<string> {
   mkdirSync(dir, { recursive: true });
   const stamp = new Date().toISOString().replace(/[:.]/g, '-');
   const file = join(dir, `${PREFIX}${stamp}.db`);
   const db = getDb() as unknown as { backup?: (path: string) => unknown; prepare: (sql: string) => { run: (...args: unknown[]) => unknown } };
   if (typeof db.backup === 'function') {
-    db.backup(file);
+    await Promise.resolve(db.backup(file));
   } else {
     // VACUUM INTO is safe and consistent but may hold a shared lock for the
     // duration of the copy; used only when online backup() is unavailable.
@@ -45,16 +45,15 @@ let timer: NodeJS.Timeout | null = null;
 export function startBackupSchedule(): void {
   const hours = config.backup.intervalHours;
   if (!hours || config.database.path === ':memory:') return;
-  timer = setInterval(
-    () => {
+  timer = setInterval(() => {
+    void (async () => {
       try {
-        logger.info(`Database backed up to ${backupDatabase()}`);
+        logger.info(`Database backed up to ${await backupDatabase()}`);
       } catch (err) {
         logger.error(`Database backup failed: ${(err as Error).message}`);
       }
-    },
-    hours * 60 * 60 * 1000,
-  );
+    })();
+  }, hours * 60 * 60 * 1000);
   timer.unref();
   logger.info(`Backing up the database every ${hours}h to ${config.backup.dir}`);
 }
