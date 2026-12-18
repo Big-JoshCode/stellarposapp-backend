@@ -1,8 +1,15 @@
 import { Router } from 'express';
 import { authenticate } from '@/middleware/auth.middleware';
+import { validateQuery } from '@/middleware/validate.middleware';
 import { summarize } from '@/services/analytics.service';
 import { getDb } from '@/utils/database';
 import { asyncHandler, boundedInt, sendSuccess } from '@/utils/helpers';
+import {
+  analyticsHourlyQuerySchema,
+  analyticsRevenueByDayQuerySchema,
+  analyticsSummaryQuerySchema,
+  analyticsTopProductsQuerySchema,
+} from '@/validation/query.validation';
 
 const router = Router();
 router.use(authenticate);
@@ -11,6 +18,7 @@ const COMPLETED = "status = 'completed'";
 
 router.get(
   '/summary',
+  validateQuery(analyticsSummaryQuerySchema),
   asyncHandler(async (req, res) => {
     // Defaults to today (UTC); ?days=N widens the window.
     sendSuccess(res, summarize(boundedInt(req.query.days, 1, 1, 365)));
@@ -19,6 +27,7 @@ router.get(
 
 router.get(
   '/revenue-by-day',
+  validateQuery(analyticsRevenueByDayQuerySchema),
   asyncHandler(async (req, res) => {
     const days = boundedInt(req.query.days, 7, 1, 90);
     const rows = getDb()
@@ -46,6 +55,7 @@ router.get(
 
 router.get(
   '/hourly',
+  validateQuery(analyticsHourlyQuerySchema),
   asyncHandler(async (_req, res) => {
     const rows = getDb()
       .prepare(
@@ -68,6 +78,7 @@ router.get(
 
 router.get(
   '/top-products',
+  validateQuery(analyticsTopProductsQuerySchema),
   asyncHandler(async (req, res) => {
     const limit = boundedInt(req.query.limit, 5, 1, 50);
     const days = boundedInt(req.query.days, 30, 1, 365);

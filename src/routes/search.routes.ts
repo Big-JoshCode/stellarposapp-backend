@@ -1,9 +1,11 @@
 import { Router } from 'express';
 import { authenticate } from '@/middleware/auth.middleware';
 import { badRequest } from '@/middleware/error.middleware';
+import { validateQuery } from '@/middleware/validate.middleware';
 import { getDb } from '@/utils/database';
 import { asyncHandler, boundedInt, sendSuccess } from '@/utils/helpers';
 import { toFtsQuery } from '@/utils/searchIndex';
+import { searchQuerySchema } from '@/validation/query.validation';
 
 const router = Router();
 router.use(authenticate);
@@ -28,6 +30,7 @@ interface Hit {
  */
 router.get(
   '/',
+  validateQuery(searchQuerySchema),
   asyncHandler(async (req, res) => {
     const q = toFtsQuery(String(req.query.q ?? ''));
     if (!q) throw badRequest('Enter something to search for');

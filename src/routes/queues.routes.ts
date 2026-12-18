@@ -1,8 +1,10 @@
 import { Router } from 'express';
 import { authenticate, authorize } from '@/middleware/auth.middleware';
 import { badRequest, notFound } from '@/middleware/error.middleware';
+import { validateQuery } from '@/middleware/validate.middleware';
 import { asyncHandler, sendSuccess } from '@/utils/helpers';
 import { listDeadLetters, QUEUE_NAMES, requeueDeadLetter, type QueueName } from '@/utils/queue';
+import { queuesDeadLettersQuerySchema } from '@/validation/query.validation';
 
 const router = Router();
 router.use(authenticate, authorize('admin'));
@@ -10,6 +12,7 @@ router.use(authenticate, authorize('admin'));
 /** GET /dead-letters?queue=receipts - failed jobs with payload, error and stack. Admin only. */
 router.get(
   '/dead-letters',
+  validateQuery(queuesDeadLettersQuerySchema),
   asyncHandler(async (req, res) => {
     const raw = req.query.queue;
     let queue: QueueName | undefined;

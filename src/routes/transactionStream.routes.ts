@@ -29,7 +29,7 @@ export function broadcastSSE(event: string, data: unknown): void {
   }
 }
 
-router.get('/stream', authenticate, (req, res) => {
+router.get('/', authenticate, (req, res) => {
   res.setHeader('Content-Type', 'text/event-stream');
   res.setHeader('Cache-Control', 'no-cache');
   res.setHeader('Connection', 'keep-alive');

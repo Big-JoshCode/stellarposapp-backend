@@ -30,3 +30,24 @@ export const validateBody =
     };
     next();
   };
+
+/**
+ * Validates and normalizes `req.query` against a Joi schema. Unknown keys are
+ * stripped, all errors are reported together, and text is sanitized of
+ * markup and control characters.
+ */
+export const validateQuery =
+  (schema: Joi.ObjectSchema) =>
+  (req: Request, _res: Response, next: NextFunction): void => {
+    const { value, error } = schema.validate(req.query ?? {}, {
+      abortEarly: false,
+      stripUnknown: true,
+      convert: true,
+    });
+    if (error) {
+      const details = error.details.map((d) => ({ field: d.path.join('.'), message: d.message }));
+      return next(new AppError('Validation failed', 400, true, details));
+    }
+    req.query = sanitizeDeep(value) as Request['query'];
+    next();
+  };

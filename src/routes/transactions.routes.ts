@@ -5,7 +5,7 @@ import { idempotency } from '@/middleware/idempotency.middleware';
 import { CustomerModel } from '@/models/customer.model';
 import { queueEmail } from '@/services/email.service';
 import { receiptEmail } from '@/services/receipt.service';
-import { validateBody } from '@/middleware/validate.middleware';
+import { validateBody, validateQuery } from '@/middleware/validate.middleware';
 import { PaymentModel } from '@/models/payment.model';
 import { TransactionModel, type TransactionStatus } from '@/models/transaction.model';
 import {
@@ -22,6 +22,7 @@ import {
   emailReceiptSchema,
   refundSchema,
 } from '@/validation/transaction.validation';
+import { transactionsListQuerySchema } from '@/validation/query.validation';
 
 const router = Router();
 router.use(authenticate);
@@ -30,6 +31,7 @@ const STATUSES: TransactionStatus[] = ['pending', 'completed', 'void', 'refunded
 
 router.get(
   '/',
+  validateQuery(transactionsListQuerySchema),
   asyncHandler(async (req, res) => {
     const page = parsePagination(req.query);
     const cursor = decodeCursor(req.query.cursor ? String(req.query.cursor) : undefined);
