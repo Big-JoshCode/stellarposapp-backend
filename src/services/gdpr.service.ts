@@ -23,7 +23,7 @@ import { AuditModel } from '@/models/audit.model';
 import { DeletionReceiptModel } from '@/models/deletionReceipt.model';
 import { TwoFactorModel } from '@/models/twoFactor.model';
 import { UserModel, type Role } from '@/models/user.model';
-import { withTransaction } from '@/utils/database';
+import { getDb, withTransaction } from '@/utils/database';
 import { newId } from '@/utils/helpers';
 import { logger } from '@/utils/logger';
 import { allQueues } from '@/utils/queue';
@@ -107,6 +107,16 @@ export function eraseUserData(subjectId: string, actor: Actor): ErasureReceipt {
   return withTransaction(() => {
     const auditIds = AuditModel.scrubUser(subject.id).sort((a, b) => a - b);
     const totpDeleted = TwoFactorModel.purge(subject.id);
+    const linkedCustomers = getDb()
+      .prepare('SELECT id FROM customers WHERE email = ? COLLATE NOCASE')
+      .all(subject.email) as { id: string }[];
+    if (linkedCustomers.length > 0) {
+      getDb()
+        .prepare(
+          'UPDATE customers SET stellar_address = NULL, email = NULL, phone = NULL WHERE email = ? COLLATE NOCASE',
+        )
+        .run(subject.email);
+    }
     UserModel.anonymise(subject.id, placeholderEmail(subject.id), randomBytes(32).toString('hex'));
     const salesRetained = UserModel.countSales(subject.id);
     const queuedPurged = purgeQueuedEmailsTo(subject.email);

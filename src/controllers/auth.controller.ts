@@ -8,6 +8,7 @@ import * as twoFactor from '@/controllers/twoFactor.controller';
 import { issueChallenge } from '@/controllers/twoFactor.controller';
 import { TwoFactorModel } from '@/models/twoFactor.model';
 import { sendVerificationEmail } from '@/services/verification.service';
+import { getDb } from '@/utils/database';
 
 const SALT_ROUNDS = 10;
 
@@ -150,5 +151,6 @@ export async function deactivateStaff(req: Request, res: Response): Promise<void
   if (target.role === 'admin')
     throw new AppError('Admin accounts cannot be deactivated this way', 403);
   UserModel.deactivate(target.id);
+  getDb().prepare('DELETE FROM sessions WHERE user_id = ?').run(target.id);
   sendSuccess(res, { id: target.id, deactivated: true });
 }

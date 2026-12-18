@@ -57,7 +57,9 @@ export function sendDailySettlementReport(): void {
   try {
     const summary = summarize(1);
     const { subject, text } = buildReport(summary, config.store.name);
-    const recipients = UserModel.list().filter((u) => u.role === 'admin' || u.role === 'manager');
+    const recipients = UserModel.list()
+      .filter((u) => u.role === 'admin' || u.role === 'manager')
+      .slice(0, Math.max(1, config.settlement.batchSize));
     if (!recipients.length) {
       logger.warn('Settlement report: no admin/manager recipients found');
       return;
@@ -94,15 +96,16 @@ export function startSettlementSchedule(): void {
   );
   if (next <= now) next.setUTCDate(next.getUTCDate() + 1);
   const delayMs = next.getTime() - now.getTime();
+  const intervalMs = Math.max(1, config.settlement.intervalHours) * 60 * 60 * 1000;
 
   setTimeout(() => {
     sendDailySettlementReport();
-    timer = setInterval(sendDailySettlementReport, 24 * 60 * 60 * 1000);
+    timer = setInterval(sendDailySettlementReport, intervalMs);
     timer.unref();
   }, delayMs).unref();
 
   logger.info(
-    `Daily settlement reports scheduled at ${String(targetHour).padStart(2, '0')}:00 UTC (first in ${Math.round(delayMs / 60_000)} min)`,
+    `Daily settlement reports scheduled at ${String(targetHour).padStart(2, '0')}:00 UTC (first in ${Math.round(delayMs / 60_000)} min, every ${Math.max(1, config.settlement.intervalHours)}h)`,
   );
 }
 
