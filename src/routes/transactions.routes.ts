@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import { authenticate, authorize } from '@/middleware/auth.middleware';
+import { requireTwoFactorForAdmin } from '@/middleware/require2fa.middleware';
 import { AppError, badRequest, notFound } from '@/middleware/error.middleware';
 import { idempotency } from '@/middleware/idempotency.middleware';
 import { CustomerModel } from '@/models/customer.model';
@@ -118,7 +119,7 @@ router.post(
 
 router.post(
   '/:id/refund',
-  authorize('admin', 'manager'),
+  authorize('admin', 'manager'), requireTwoFactorForAdmin,
   validateBody(refundSchema),
   asyncHandler(async (req, res) => {
     sendSuccess(res, TransactionModel.refund(req.params.id, req.body));

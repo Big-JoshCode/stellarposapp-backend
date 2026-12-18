@@ -1,10 +1,11 @@
 import { Router } from 'express';
 import { authenticate, authorize } from '@/middleware/auth.middleware';
+import { requireTwoFactorForAdmin } from '@/middleware/require2fa.middleware';
 import { getDb } from '@/utils/database';
 import { asyncHandler, paginatedResponse, parsePagination } from '@/utils/helpers';
 
 const router = Router();
-router.use(authenticate, authorize('admin'));
+router.use(authenticate, authorize('admin'), requireTwoFactorForAdmin);
 
 /** GET /audit?userId=&action=POST&page=1 - newest first. Admin only. */
 router.get(

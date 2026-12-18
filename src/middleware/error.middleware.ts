@@ -21,13 +21,24 @@ export const conflict = (msg: string) => new AppError(msg, 409);
 export function errorHandler(err: Error, req: Request, res: Response, _next: NextFunction): void {
   // express.json() parse failures arrive as SyntaxError with a 400 status.
   const bodyParseError = err instanceof SyntaxError && 'status' in err;
-  const status = err instanceof AppError ? err.statusCode : bodyParseError ? 400 : 500;
+  const errWithStatus = err as Error & { statusCode?: number; retryAfterSeconds?: number; details?: unknown };
+  const explicitStatus =
+    typeof errWithStatus.statusCode === 'number' && errWithStatus.statusCode >= 400
+      ? errWithStatus.statusCode
+      : undefined;
+  const status = err instanceof AppError ? err.statusCode : bodyParseError ? 400 : (explicitStatus ?? 500);
   const message =
     err instanceof AppError || bodyParseError
       ? err.message
-      : config.isProd
-        ? 'Internal server error'
-        : err.message;
+      : status < 500
+        ? err.message
+        : config.isProd
+          ? 'Internal server error'
+          : err.message;
+
+  if (status === 503 && typeof errWithStatus.retryAfterSeconds === 'number') {
+    res.set('Retry-After', String(Math.max(1, Math.ceil(errWithStatus.retryAfterSeconds))));
+  }
 
   if (status >= 500) {
     logger.error(`${req.method} ${req.originalUrl} failed`, {
@@ -38,10 +49,11 @@ export function errorHandler(err: Error, req: Request, res: Response, _next: Nex
     logger.warn(`${req.method} ${req.originalUrl} -> ${status} ${message}`);
   }
 
+  const details = err instanceof AppError ? err.details : errWithStatus.details;
   res.status(status).json({
     success: false,
     error: message,
-    ...(err instanceof AppError && err.details ? { details: err.details } : {}),
+    ...(details ? { details } : {}),
     ...(config.isProd || status < 500 ? {} : { stack: err.stack }),
   });
 }

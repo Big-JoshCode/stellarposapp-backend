@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import { authenticate, authorize } from '@/middleware/auth.middleware';
+import { requireTwoFactorForAdmin } from '@/middleware/require2fa.middleware';
 import { AppError, conflict, notFound } from '@/middleware/error.middleware';
 import { validateBody } from '@/middleware/validate.middleware';
 import { ProductModel, type ProductInput } from '@/models/product.model';
@@ -12,7 +13,7 @@ import {
 } from '@/validation/product.validation';
 
 const router = Router();
-const canManage = [authenticate, authorize('admin', 'manager')];
+const canManage = [authenticate, authorize('admin', 'manager'), requireTwoFactorForAdmin];
 
 router.get(
   '/',

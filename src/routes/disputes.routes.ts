@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import Joi from 'joi';
 import { authenticate, authorize } from '@/middleware/auth.middleware';
+import { requireTwoFactorForAdmin } from '@/middleware/require2fa.middleware';
 import { notFound } from '@/middleware/error.middleware';
 import { validateBody } from '@/middleware/validate.middleware';
 import { DisputeModel, DISPUTE_REASONS, type DisputeStatus } from '@/models/dispute.model';
@@ -26,7 +27,7 @@ const VALID_STATUSES: DisputeStatus[] = ['open', 'under_review', 'resolved', 're
 /** GET /api/v1/disputes — list all disputes (manager/admin only) */
 router.get(
   '/',
-  authorize('admin', 'manager'),
+  authorize('admin', 'manager'), requireTwoFactorForAdmin,
   asyncHandler(async (req, res) => {
     const status = VALID_STATUSES.find((s) => s === req.query.status);
     sendSuccess(res, DisputeModel.list(status ? { status } : {}));
@@ -47,7 +48,7 @@ router.post(
 /** GET /api/v1/disputes/:id */
 router.get(
   '/:id',
-  authorize('admin', 'manager'),
+  authorize('admin', 'manager'), requireTwoFactorForAdmin,
   asyncHandler(async (req, res) => {
     const dispute = DisputeModel.findById(req.params.id);
     if (!dispute) throw notFound('Dispute');
@@ -58,7 +59,7 @@ router.get(
 /** PATCH /api/v1/disputes/:id — update status (manager/admin) */
 router.patch(
   '/:id',
-  authorize('admin', 'manager'),
+  authorize('admin', 'manager'), requireTwoFactorForAdmin,
   validateBody(updateStatusSchema),
   asyncHandler(async (req, res) => {
     const dispute = DisputeModel.updateStatus(req.params.id, req.body.status, {
@@ -73,7 +74,7 @@ router.patch(
 /** GET /api/v1/disputes/transaction/:txId — disputes for a specific transaction */
 router.get(
   '/transaction/:txId',
-  authorize('admin', 'manager'),
+  authorize('admin', 'manager'), requireTwoFactorForAdmin,
   asyncHandler(async (req, res) => {
     sendSuccess(res, DisputeModel.findByTransaction(req.params.txId));
   }),

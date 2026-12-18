@@ -1,5 +1,5 @@
 import { mkdirSync, readdirSync, rmSync } from 'node:fs';
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
 import { config } from '@/config/config';
 import { getDb } from '@/utils/database';
 import { logger } from '@/utils/logger';
@@ -7,15 +7,24 @@ import { logger } from '@/utils/logger';
 const PREFIX = 'stellarpos-';
 
 /**
- * Writes a consistent snapshot of the live database to `dir` using
- * VACUUM INTO, which is safe while the app keeps serving requests. Returns
- * the backup path. Keeps only the newest `keep` backups in that folder.
+ * Writes a consistent snapshot of the live database to `dir`. Prefers the
+ * node:sqlite online backup() API when available because it copies pages
+ * without the shared lock that VACUUM INTO holds for the full snapshot.
+ * Falls back to VACUUM INTO for runtimes without backup(). Returns the backup
+ * path. Keeps only the newest `keep` backups in that folder.
  */
 export function backupDatabase(dir = config.backup.dir, keep = config.backup.keep): string {
   mkdirSync(dir, { recursive: true });
   const stamp = new Date().toISOString().replace(/[:.]/g, '-');
   const file = join(dir, `${PREFIX}${stamp}.db`);
-  getDb().prepare('VACUUM INTO ?').run(file);
+  const db = getDb() as unknown as { backup?: (path: string) => unknown; prepare: (sql: string) => { run: (...args: unknown[]) => unknown } };
+  if (typeof db.backup === 'function') {
+    db.backup(file);
+  } else {
+    // VACUUM INTO is safe and consistent but may hold a shared lock for the
+    // duration of the copy; used only when online backup() is unavailable.
+    db.prepare('VACUUM INTO ?').run(file);
+  }
   pruneBackups(dir, keep);
   return file;
 }
@@ -26,7 +35,7 @@ export function pruneBackups(dir: string, keep: number): string[] {
     .sort()
     .reverse();
   const removed = backups.slice(Math.max(keep, 1));
-  for (const f of removed) rmSync(join(dir, f));
+  for (const f of removed) rmSync(join(dir, basename(f)));
   return removed;
 }
 

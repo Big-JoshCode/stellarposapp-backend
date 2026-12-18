@@ -21,7 +21,14 @@ export const server = createServer(app);
 async function start(): Promise<void> {
   logger.info(`Stellar network: ${config.stellar.network} (Horizon ${config.stellar.horizonUrl})`);
   await connectDatabase();
-  await connectRedis();
+  const redis = await connectRedis();
+  if (config.redis.url) {
+    const pong = await redis.ping();
+    if (pong !== 'PONG') {
+      throw new Error(`Redis PING failed: unexpected response ${String(pong)}`);
+    }
+    logger.info('Redis connected (PING ok)');
+  }
   setupQueues();
   startEmailWorker();
   startOutboxWorker();

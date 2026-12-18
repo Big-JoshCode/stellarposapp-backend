@@ -66,6 +66,9 @@ export async function enable(req: Request, res: Response): Promise<void> {
 export async function disable(req: Request, res: Response): Promise<void> {
   const user = UserModel.findById(req.user!.sub);
   if (!user) throw notFound('User');
+  if (user.role === 'admin') {
+    throw new AppError('Two-factor authentication is required for admin accounts', 403);
+  }
   if (!TwoFactorModel.isEnabled(user.id)) throw badRequest('Two-factor sign-in is not on');
   const { password, code } = req.body as { password: string; code: string };
   const ok =

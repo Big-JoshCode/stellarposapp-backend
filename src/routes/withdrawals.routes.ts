@@ -4,6 +4,7 @@
  */
 import { Router } from 'express';
 import { authenticate, authorize } from '@/middleware/auth.middleware';
+import { requireTwoFactorForAdmin } from '@/middleware/require2fa.middleware';
 import { requireApprovedKyc } from '@/middleware/kyc.middleware';
 import { notFound } from '@/middleware/error.middleware';
 import { validateBody } from '@/middleware/validate.middleware';
@@ -13,7 +14,7 @@ import { createWithdrawalSchema } from '@/validation/withdrawal.validation';
 
 const router = Router();
 // Order matters: authenticate first, then the compliance gate.
-router.use(authenticate, authorize('admin', 'manager'), requireApprovedKyc);
+router.use(authenticate, authorize('admin', 'manager'), requireTwoFactorForAdmin, requireApprovedKyc);
 
 router.post(
   '/',
