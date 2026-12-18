@@ -28,13 +28,11 @@ export function errorHandler(err: Error, req: Request, res: Response, _next: Nex
       : undefined;
   const status = err instanceof AppError ? err.statusCode : bodyParseError ? 400 : (explicitStatus ?? 500);
   const message =
-    err instanceof AppError || bodyParseError
+    err instanceof AppError || bodyParseError || explicitStatus !== undefined
       ? err.message
-      : status < 500
-        ? err.message
-        : config.isProd
-          ? 'Internal server error'
-          : err.message;
+      : config.isProd
+        ? 'Internal server error'
+        : err.message;
 
   if (status === 503 && typeof errWithStatus.retryAfterSeconds === 'number') {
     res.set('Retry-After', String(Math.max(1, Math.ceil(errWithStatus.retryAfterSeconds))));
