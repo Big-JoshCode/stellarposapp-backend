@@ -11,6 +11,7 @@ import { errorHandler } from '@/middleware/error.middleware';
 import { responseTime } from '@/middleware/responseTime.middleware';
 import { notFoundHandler } from '@/middleware/notFound.middleware';
 import { DEFAULT_ROLE_LIMITS, roleRateLimit } from '@/middleware/rateLimit.middleware';
+import { requestTimeout } from '@/middleware/requestTimeout.middleware';
 import analyticsRoutes from '@/routes/analytics.routes';
 import reportRoutes from '@/routes/reports.routes';
 import merchantRoutes from '@/routes/merchant.routes';
@@ -48,6 +49,7 @@ export function createApp(): express.Express {
 
   app.set('trust proxy', 1);
   app.disable('x-powered-by');
+  app.use(requestTimeout(config.request.timeoutMs));
 
   // Request tracing with correlation IDs (#128)
   app.use((req, res, next) => {
@@ -58,7 +60,19 @@ export function createApp(): express.Express {
     next();
   });
 
-  app.use(helmet());
+  app.use(
+    helmet({
+      contentSecurityPolicy: {
+        useDefaults: true,
+        directives: {
+          'script-src': ["'self'", "'unsafe-inline'", 'https://unpkg.com'],
+          'style-src': ["'self'", "'unsafe-inline'", 'https://unpkg.com'],
+          'img-src': ["'self'", 'data:', 'https:'],
+          'connect-src': ["'self'", 'https://unpkg.com'],
+        },
+      },
+    }),
+  );
   app.use(
     cors({
       origin: config.client.url,

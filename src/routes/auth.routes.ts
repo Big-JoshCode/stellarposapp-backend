@@ -26,9 +26,17 @@ const credentialLimiter = rateLimit({
   message: { success: false, error: 'Too many attempts, please try again later' },
 });
 
+const registerLimiter = rateLimit({
+  windowMs: 60 * 60 * 1000,
+  limit: config.isTest ? 1_000 : config.auth.registerMaxPerHour,
+  standardHeaders: 'draft-7',
+  legacyHeaders: false,
+  message: { success: false, error: 'Too many registration attempts, please try again later' },
+});
+
 router.post(
   '/register',
-  credentialLimiter,
+  registerLimiter,
   validateBody(registerSchema),
   asyncHandler(auth.register),
 );

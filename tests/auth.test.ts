@@ -104,3 +104,17 @@ describe('staff management', () => {
     expect(list.body.data.find((u: { id: string }) => u.id === cashier.id).role).toBe('manager');
   });
 });
+
+describe('login lockout', () => {
+  it('locks the account after repeated failed login attempts', async () => {
+    const email = 'lockout@example.com';
+    const password = 'correct-horse-1';
+    await api().post('/api/v1/auth/register').send({ name: 'Lock', email, password }).expect(201);
+
+    for (let i = 0; i < 4; i++) {
+      await api().post('/api/v1/auth/login').send({ email, password: 'wrong-password' }).expect(401);
+    }
+    await api().post('/api/v1/auth/login').send({ email, password: 'wrong-password' }).expect(423);
+    await api().post('/api/v1/auth/login').send({ email, password }).expect(423);
+  });
+});

@@ -1,8 +1,10 @@
 import bcrypt from 'bcryptjs';
 import type { Request, Response } from 'express';
+import { config } from '@/config/config';
 import { AppError, conflict, notFound } from '@/middleware/error.middleware';
 import { signToken } from '@/middleware/auth.middleware';
 import { toPublicUser, UserModel, type Role, type User } from '@/models/user.model';
+import { LoginLockoutModel } from '@/models/loginLockout.model';
 import { paginatedResponse, parsePagination, sendSuccess } from '@/utils/helpers';
 import * as twoFactor from '@/controllers/twoFactor.controller';
 import { issueChallenge } from '@/controllers/twoFactor.controller';
@@ -50,10 +52,17 @@ export async function register(req: Request, res: Response): Promise<void> {
 
 export async function login(req: Request, res: Response): Promise<void> {
   const { email, password } = req.body as { email: string; password: string };
+  if (LoginLockoutModel.isLocked(email)) {
+    throw new AppError('Account temporarily locked. Please try again later.', 423);
+  }
   const user = UserModel.findByEmail(email);
   // Same message either way so the response does not reveal which emails exist.
   const ok = user ? await bcrypt.compare(password, user.passwordHash) : false;
-  if (!user || !ok) throw new AppError('Invalid email or password', 401);
+  if (!user || !ok) {
+    LoginLockoutModel.recordFailure(email, config.auth.maxFailedLogins, config.auth.lockoutMinutes);
+    throw new AppError('Invalid email or password', 401);
+  }
+  LoginLockoutModel.clear(email);
   if (!UserModel.isActive(user.id)) throw new AppError('This account has been deactivated', 403);
   if (TwoFactorModel.isEnabled(user.id)) {
     // No session yet: the client sends a code with this challenge to /2fa/verify.
