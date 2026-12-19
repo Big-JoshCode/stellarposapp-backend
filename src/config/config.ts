@@ -143,6 +143,14 @@ export const config = {
     // the job queue gets to flush. After the first request deadline, open sockets are cut.
     timeoutMs: int('SHUTDOWN_TIMEOUT_MS', 10_000),
   },
+  request: {
+    timeoutMs: int('REQUEST_TIMEOUT_MS', 30_000),
+  },
+  auth: {
+    maxFailedLogins: int('AUTH_MAX_FAILED_LOGINS', 5),
+    lockoutMinutes: int('AUTH_LOCKOUT_MINUTES', 15),
+    registerMaxPerHour: int('AUTH_REGISTER_MAX_PER_HOUR', 5),
+  },
 } as const;
 
 if (config.isProd && config.jwt.secret.length < 32) {
@@ -176,6 +184,18 @@ if (config.health.timeoutMs <= 0) {
 }
 if (config.shutdown.timeoutMs <= 0) {
   throw new Error('SHUTDOWN_TIMEOUT_MS must be greater than 0');
+}
+if (config.request.timeoutMs <= 0) {
+  throw new Error('REQUEST_TIMEOUT_MS must be greater than 0');
+}
+if (config.auth.maxFailedLogins <= 0) {
+  throw new Error('AUTH_MAX_FAILED_LOGINS must be greater than 0');
+}
+if (config.auth.lockoutMinutes <= 0) {
+  throw new Error('AUTH_LOCKOUT_MINUTES must be greater than 0');
+}
+if (config.auth.registerMaxPerHour <= 0) {
+  throw new Error('AUTH_REGISTER_MAX_PER_HOUR must be greater than 0');
 }
 
 export type Config = typeof config;
