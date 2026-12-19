@@ -288,6 +288,26 @@ export function startSessionCleanup(): void {
   sessionCleanupTimer.unref();
 }
 
+let walCheckpointTimer: NodeJS.Timeout | null = null;
+
+/** Periodically checkpoints WAL to prevent unbounded WAL growth on long-running servers. */
+export function startWalCheckpoint(intervalMs = 15 * 60 * 1000): void {
+  if (walCheckpointTimer || config.database.path === ':memory:') return;
+  walCheckpointTimer = setInterval(() => {
+    try {
+      getDb().prepare('PRAGMA wal_checkpoint(TRUNCATE)').run();
+    } catch (err) {
+      logger.error('WAL checkpoint failed', err);
+    }
+  }, intervalMs);
+  walCheckpointTimer.unref();
+}
+
+export function stopWalCheckpoint(): void {
+  if (walCheckpointTimer) clearInterval(walCheckpointTimer);
+  walCheckpointTimer = null;
+}
+
 export async function connectDatabase(path: string = config.database.path): Promise<DatabaseSync> {
   if (db) return db;
   if (path !== ':memory:') mkdirSync(dirname(path), { recursive: true });

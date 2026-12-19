@@ -15,6 +15,82 @@ Horizon.AxiosClient.interceptors.request.use((request) => {
   return request;
 });
 
+export class HorizonUnavailableError extends Error {
+  readonly statusCode = 503;
+  readonly retryAfterSeconds: number;
+
+  constructor(message: string, retryAfterSeconds = 5, cause?: unknown) {
+    super(message);
+    this.name = 'HorizonUnavailableError';
+    this.retryAfterSeconds = Math.max(1, Math.ceil(retryAfterSeconds));
+    if (cause !== undefined) (this as Error & { cause?: unknown }).cause = cause;
+  }
+}
+
+function statusOf(err: unknown): number | undefined {
+  const e = err as { response?: { status?: number }; status?: number; code?: string | number };
+  if (typeof e?.response?.status === 'number') return e.response.status;
+  if (typeof e?.status === 'number') return e.status;
+  return undefined;
+}
+
+function retryAfterOf(err: unknown): number | undefined {
+  const e = err as { response?: { headers?: Record<string, string | string[] | undefined> } };
+  const raw = e?.response?.headers?.['retry-after'];
+  const val = Array.isArray(raw) ? raw[0] : raw;
+  if (!val) return undefined;
+  const n = Number(val);
+  if (Number.isFinite(n) && n > 0) return n;
+  const date = Date.parse(val);
+  if (Number.isFinite(date)) return Math.max(1, Math.ceil((date - Date.now()) / 1000));
+  return undefined;
+}
+
+export function isTransientHorizonError(err: unknown): boolean {
+  const status = statusOf(err);
+  if (status === 429 || status === 503 || status === 504) return true;
+  if (status !== undefined && status >= 500) return true;
+  const e = err as { name?: string; code?: string; message?: string };
+  const code = String(e?.code ?? '');
+  if (['ECONNRESET', 'ECONNREFUSED', 'ETIMEDOUT', 'EAI_AGAIN', 'ENOTFOUND'].includes(code)) return true;
+  const name = String(e?.name ?? '');
+  if (name === 'TimeoutError' || name === 'AbortError') return true;
+  const msg = String(e?.message ?? '').toLowerCase();
+  return msg.includes('timeout') || msg.includes('network error') || msg.includes('socket hang up');
+}
+
+async function sleep(ms: number): Promise<void> {
+  await new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+export async function withHorizonRetry<T>(
+  fn: () => Promise<T>,
+  opts: { attempts?: number; baseDelayMs?: number } = {},
+): Promise<T> {
+  const attempts = opts.attempts ?? 3;
+  const baseDelayMs = opts.baseDelayMs ?? 250;
+  let lastErr: unknown;
+  for (let attempt = 1; attempt <= attempts; attempt++) {
+    try {
+      return await fn();
+    } catch (err) {
+      lastErr = err;
+      if (!isTransientHorizonError(err) || attempt >= attempts) break;
+      const retryAfter = retryAfterOf(err);
+      const backoff = retryAfter ? retryAfter * 1000 : baseDelayMs * 2 ** (attempt - 1);
+      await sleep(Math.min(backoff, 5_000));
+    }
+  }
+  if (isTransientHorizonError(lastErr)) {
+    const retryAfter = retryAfterOf(lastErr) ?? 5;
+    const msg = lastErr instanceof Error && lastErr.message
+      ? `Stellar Horizon is temporarily unavailable: ${lastErr.message}`
+      : 'Stellar Horizon is temporarily unavailable. Please retry.';
+    throw new HorizonUnavailableError(msg, retryAfter, lastErr);
+  }
+  throw lastErr;
+}
+
 /** TTL for cached account balance data (#154). Short so stale balances are
  *  not served for long; long enough to absorb repeated calls within one
  *  checkout flow without hitting the Horizon rate limit. */
@@ -111,57 +187,65 @@ export async function fetchPaymentsSince(
   cursor: string,
   limit = 50,
 ): Promise<{ payments: IncomingPayment[]; cursor: string }> {
-  return withConcurrencyLimit(async () => {
-    const page = await horizon()
-      .payments()
-      .forAccount(account)
-      .cursor(cursor)
-      .order('asc')
-      .limit(limit)
-      .call();
-    const records = page.records as unknown as PaymentLike[];
-    const payments = records
-      .map(normalize)
-      .filter((p): p is IncomingPayment => p !== null && p.to === account);
-    const last = records.at(-1);
-    return { payments, cursor: last ? last.paging_token : cursor };
-  });
+  return withConcurrencyLimit(() =>
+    withHorizonRetry(async () => {
+      const page = await horizon()
+        .payments()
+        .forAccount(account)
+        .cursor(cursor)
+        .order('asc')
+        .limit(limit)
+        .call();
+      const records = page.records as unknown as PaymentLike[];
+      const payments = records
+        .map(normalize)
+        .filter((p): p is IncomingPayment => p !== null && p.to === account);
+      const last = records.at(-1);
+      return { payments, cursor: last ? last.paging_token : cursor };
+    }),
+  );
 }
 
 /** The most recent paging token for an account, so a fresh watcher skips history. */
 export async function latestCursor(account: string): Promise<string> {
-  return withConcurrencyLimit(async () => {
-    const page = await horizon().payments().forAccount(account).order('desc').limit(1).call();
-    return page.records[0]?.paging_token ?? 'now';
-  });
+  return withConcurrencyLimit(() =>
+    withHorizonRetry(async () => {
+      const page = await horizon().payments().forAccount(account).order('desc').limit(1).call();
+      return page.records[0]?.paging_token ?? 'now';
+    }),
+  );
 }
 
 export async function fetchTransaction(hash: string): Promise<TransactionInfo | null> {
-  return withConcurrencyLimit(async () => {
-    try {
-      const tx = await horizon().transactions().transaction(hash).call();
-      return {
-        hash: tx.hash,
-        successful: tx.successful,
-        memo: tx.memo ?? null,
-        memoType: tx.memo_type,
-        sourceAccount: tx.source_account,
-        createdAt: tx.created_at,
-      };
-    } catch (err) {
-      if (err instanceof NotFoundError) return null;
-      throw err;
-    }
-  });
+  return withConcurrencyLimit(() =>
+    withHorizonRetry(async () => {
+      try {
+        const tx = await horizon().transactions().transaction(hash).call();
+        return {
+          hash: tx.hash,
+          successful: tx.successful,
+          memo: tx.memo ?? null,
+          memoType: tx.memo_type,
+          sourceAccount: tx.source_account,
+          createdAt: tx.created_at,
+        };
+      } catch (err) {
+        if (err instanceof NotFoundError) return null;
+        throw err;
+      }
+    }),
+  );
 }
 
 export async function fetchPaymentsInTransaction(hash: string): Promise<IncomingPayment[]> {
-  return withConcurrencyLimit(async () => {
-    const page = await horizon().operations().forTransaction(hash).limit(100).call();
-    return (page.records as unknown as PaymentLike[])
-      .map(normalize)
-      .filter((p): p is IncomingPayment => p !== null);
-  });
+  return withConcurrencyLimit(() =>
+    withHorizonRetry(async () => {
+      const page = await horizon().operations().forTransaction(hash).limit(100).call();
+      return (page.records as unknown as PaymentLike[])
+        .map(normalize)
+        .filter((p): p is IncomingPayment => p !== null);
+    }),
+  );
 }
 
 export async function loadBalances(account: string): Promise<Balance[]> {
@@ -176,13 +260,17 @@ export async function loadBalances(account: string): Promise<Balance[]> {
     // Cache miss or Redis error — fall through to live fetch.
   }
 
-  const acct = await horizon().loadAccount(account);
-  const balances = acct.balances.map((b) =>
-    b.asset_type === 'native'
-      ? { assetCode: 'XLM', assetIssuer: null, balance: b.balance }
-      : 'asset_code' in b
-        ? { assetCode: b.asset_code, assetIssuer: b.asset_issuer, balance: b.balance }
-        : { assetCode: b.asset_type, assetIssuer: null, balance: b.balance },
+  const balances = await withConcurrencyLimit(() =>
+    withHorizonRetry(async () => {
+      const acct = await horizon().loadAccount(account);
+      return acct.balances.map((b) =>
+        b.asset_type === 'native'
+          ? { assetCode: 'XLM', assetIssuer: null, balance: b.balance }
+          : 'asset_code' in b
+            ? { assetCode: b.asset_code, assetIssuer: b.asset_issuer, balance: b.balance }
+            : { assetCode: b.asset_type, assetIssuer: null, balance: b.balance },
+      );
+    }),
   );
 
   try {
@@ -192,16 +280,6 @@ export async function loadBalances(account: string): Promise<Balance[]> {
   }
 
   return balances;
-  return withConcurrencyLimit(async () => {
-    const acct = await horizon().loadAccount(account);
-    return acct.balances.map((b) =>
-      b.asset_type === 'native'
-        ? { assetCode: 'XLM', assetIssuer: null, balance: b.balance }
-        : 'asset_code' in b
-          ? { assetCode: b.asset_code, assetIssuer: b.asset_issuer, balance: b.balance }
-          : { assetCode: b.asset_type, assetIssuer: null, balance: b.balance },
-    );
-  });
 }
 
 /**

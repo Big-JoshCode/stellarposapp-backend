@@ -1,16 +1,18 @@
 import { Router } from 'express';
 import { authenticate } from '@/middleware/auth.middleware';
 import { notFound } from '@/middleware/error.middleware';
-import { validateBody } from '@/middleware/validate.middleware';
+import { validateBody, validateQuery } from '@/middleware/validate.middleware';
 import { CustomerModel, type CustomerInput } from '@/models/customer.model';
 import { asyncHandler, paginatedResponse, parsePagination, sendSuccess } from '@/utils/helpers';
 import { createCustomerSchema, updateCustomerSchema } from '@/validation/customer.validation';
+import { customersListQuerySchema } from '@/validation/query.validation';
 
 const router = Router();
 router.use(authenticate);
 
 router.get(
   '/',
+  validateQuery(customersListQuerySchema),
   asyncHandler(async (req, res) => {
     const page = parsePagination(req.query);
     const search = req.query.search ? String(req.query.search) : undefined;

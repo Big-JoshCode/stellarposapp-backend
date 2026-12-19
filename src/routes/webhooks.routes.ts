@@ -8,11 +8,14 @@
  */
 import { Router } from 'express';
 import { authenticate, authorize } from '@/middleware/auth.middleware';
+import { requireTwoFactorForAdmin } from '@/middleware/require2fa.middleware';
+import { validateQuery } from '@/middleware/validate.middleware';
 import { getDb } from '@/utils/database';
 import { asyncHandler, paginatedResponse, parsePagination } from '@/utils/helpers';
+import { webhookDeliveriesQuerySchema } from '@/validation/query.validation';
 
 const router = Router();
-router.use(authenticate, authorize('admin', 'manager'));
+router.use(authenticate, authorize('admin', 'manager'), requireTwoFactorForAdmin);
 
 export type WebhookDeliveryStatus = 'pending' | 'success' | 'failed';
 
@@ -68,6 +71,7 @@ export interface WebhookDeliveryLog {
  */
 router.get(
   '/deliveries',
+  validateQuery(webhookDeliveriesQuerySchema),
   asyncHandler(async (req, res) => {
     const page = parsePagination(req.query, 200);
     const clauses: string[] = [];

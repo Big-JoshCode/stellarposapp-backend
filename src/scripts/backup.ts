@@ -7,7 +7,7 @@ import { logger } from '@/utils/logger';
 
 async function main() {
   await connectDatabase();
-  logger.info(`Backup written to ${backupDatabase(process.argv[2])}`);
+  logger.info(`Backup written to ${await backupDatabase(process.argv[2])}`);
 }
 
 main()

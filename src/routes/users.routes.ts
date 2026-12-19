@@ -3,6 +3,7 @@ import * as auth from '@/controllers/auth.controller';
 import * as gdpr from '@/controllers/gdpr.controller';
 import { authenticate, authorize } from '@/middleware/auth.middleware';
 import { AppError, notFound } from '@/middleware/error.middleware';
+import { requireTwoFactorForAdmin } from '@/middleware/require2fa.middleware';
 import { validateBody } from '@/middleware/validate.middleware';
 import { UserModel } from '@/models/user.model';
 import { asyncHandler, sendSuccess } from '@/utils/helpers';
@@ -11,7 +12,7 @@ import { createStaffSchema, updateKycSchema, updateRoleSchema } from '@/validati
 const router = Router();
 router.use(authenticate);
 
-const adminOnly = authorize('admin');
+const adminOnly = [authorize('admin'), requireTwoFactorForAdmin] as const;
 
 /** The user named in the path may act on their own data; an admin may act on anyone's. */
 const selfOrAdmin = (req: Request, _res: Response, next: NextFunction): void => {
@@ -45,9 +46,6 @@ router.patch(
 // GDPR erasure (issue #213). Returns a receipt with a digest over the affected record ids.
 router.delete('/:id/data', selfOrAdmin, asyncHandler(gdpr.eraseUser));
 router.get('/:id/data/receipts/:receiptId', selfOrAdmin, asyncHandler(gdpr.getErasureReceipt));
-router.get('/', asyncHandler(auth.listStaff));
-router.post('/', validateBody(createStaffSchema), asyncHandler(auth.createStaff));
-router.patch('/:id/role', validateBody(updateRoleSchema), asyncHandler(auth.updateStaffRole));
-router.delete('/:id', asyncHandler(auth.deactivateStaff));
+router.delete('/:id', adminOnly, asyncHandler(auth.deactivateStaff));
 
 export default router;

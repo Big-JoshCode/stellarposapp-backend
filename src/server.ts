@@ -5,7 +5,7 @@ import { attachRealtime, closeRealtime } from '@/services/realtime';
 import { startPaymentConfirmationWorker } from '@/services/paymentConfirmation';
 import { startPaymentWatcher, stopPaymentWatcher } from '@/services/paymentWatcher';
 import { startBackupSchedule, stopBackupSchedule } from '@/utils/backup';
-import { closeDatabase, connectDatabase } from '@/utils/database';
+import { closeDatabase, connectDatabase, startWalCheckpoint, stopWalCheckpoint } from '@/utils/database';
 import { logger } from '@/utils/logger';
 import { connectRedis } from '@/utils/redis';
 import { closeQueues, flushQueues, setupQueues } from '@/utils/queue';
@@ -21,7 +21,14 @@ export const server = createServer(app);
 async function start(): Promise<void> {
   logger.info(`Stellar network: ${config.stellar.network} (Horizon ${config.stellar.horizonUrl})`);
   await connectDatabase();
-  await connectRedis();
+  const redis = await connectRedis();
+  if (config.redis.url) {
+    const pong = await redis.ping();
+    if (pong !== 'PONG') {
+      throw new Error(`Redis PING failed: unexpected response ${String(pong)}`);
+    }
+    logger.info('Redis connected (PING ok)');
+  }
   setupQueues();
   startEmailWorker();
   startOutboxWorker();
@@ -29,6 +36,7 @@ async function start(): Promise<void> {
   attachRealtime(server);
   startPaymentWatcher();
   startBackupSchedule();
+  startWalCheckpoint();
   startSettlementSchedule();
 
   server.listen(config.port, () => {
@@ -43,12 +51,15 @@ const shutdown = createShutdown({
   stopBackground: () => {
     stopPaymentWatcher();
     stopBackupSchedule();
+    stopWalCheckpoint();
     stopSettlementSchedule();
     stopOutboxWorker();
   },
   flushJobs: async (timeoutMs) => {
+    const start = Date.now();
     const queueRemaining = await flushQueues(timeoutMs);
-    await flushOutbox(timeoutMs);
+    const elapsed = Date.now() - start;
+    await flushOutbox(Math.max(0, timeoutMs - elapsed));
     return queueRemaining;
   },
   release: async () => {

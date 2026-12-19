@@ -10,6 +10,33 @@ export const asyncHandler =
     fn(req, res, next).catch(next);
   };
 
+/**
+ * Explicit allowlist of known timestamp fields. Matching by suffix alone
+ * (e.g. any key ending in "At"/"Date") would also catch unrelated numeric
+ * fields that merely happen to share that suffix, silently corrupting them
+ * into bogus ISO dates.
+ */
+const TIMESTAMP_KEYS = new Set([
+  'createdAt',
+  'updatedAt',
+  'completedAt',
+  'expiresAt',
+  'paidAt',
+  'canceledAt',
+  'cancelledAt',
+  'voidedAt',
+  'deletedAt',
+  'refundedAt',
+  'failedAt',
+  'fetchedAt',
+  'exportedAt',
+  'created_at',
+  'updated_at',
+  'completed_at',
+  'expires_at',
+  'paid_at',
+]);
+
 function formatDatesToIso(obj: unknown): unknown {
   if (obj === null || obj === undefined) return obj;
   if (obj instanceof Date) return obj.toISOString();
@@ -17,14 +44,7 @@ function formatDatesToIso(obj: unknown): unknown {
   if (typeof obj === 'object') {
     const out: Record<string, unknown> = {};
     for (const [k, v] of Object.entries(obj)) {
-      if (
-        (k.endsWith('At') ||
-          k.endsWith('Date') ||
-          k === 'created_at' ||
-          k === 'updated_at' ||
-          k === 'completed_at') &&
-        typeof v === 'number'
-      ) {
+      if (TIMESTAMP_KEYS.has(k) && typeof v === 'number') {
         out[k] = new Date(v > 1_000_000_000_000 ? v : v * 1000).toISOString();
       } else {
         out[k] = formatDatesToIso(v);
@@ -123,12 +143,24 @@ export function boundedInt(value: unknown, fallback: number, min: number, max: n
   return Math.min(Math.max(n, min), max);
 }
 
-/** Uppercase base32 token without ambiguous characters (no 0/O, 1/I/L). */
+/**
+ * Uppercase base32 token without ambiguous characters (no 0/O, 1/I/L).
+ *
+ * Picks each character via rejection sampling instead of a raw
+ * `byte % alphabet.length`, which would introduce modulo bias: 256 isn't an
+ * exact multiple of the 30-character alphabet, so a plain modulo makes the
+ * first `256 % 30 = 16` characters ~12.5% more likely than the rest.
+ */
 export function randomToken(length: number): string {
   const alphabet = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
-  const bytes = randomBytes(length);
+  const limit = Math.floor(256 / alphabet.length) * alphabet.length;
   let out = '';
-  for (let i = 0; i < length; i++) out += alphabet[bytes[i] % alphabet.length];
+  while (out.length < length) {
+    const bytes = randomBytes(length - out.length);
+    for (let i = 0; i < bytes.length && out.length < length; i++) {
+      if (bytes[i] < limit) out += alphabet[bytes[i] % alphabet.length];
+    }
+  }
   return out;
 }
 

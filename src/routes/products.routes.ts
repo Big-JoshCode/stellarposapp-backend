@@ -1,7 +1,8 @@
 import { Router } from 'express';
 import { authenticate, authorize } from '@/middleware/auth.middleware';
+import { requireTwoFactorForAdmin } from '@/middleware/require2fa.middleware';
 import { AppError, conflict, notFound } from '@/middleware/error.middleware';
-import { validateBody } from '@/middleware/validate.middleware';
+import { validateBody, validateQuery } from '@/middleware/validate.middleware';
 import { ProductModel, type ProductInput } from '@/models/product.model';
 import { emit } from '@/services/realtime';
 import { asyncHandler, paginatedResponse, parsePagination, sendSuccess } from '@/utils/helpers';
@@ -10,12 +11,14 @@ import {
   createProductSchema,
   updateProductSchema,
 } from '@/validation/product.validation';
+import { productsListQuerySchema } from '@/validation/query.validation';
 
 const router = Router();
-const canManage = [authenticate, authorize('admin', 'manager')];
+const canManage = [authenticate, authorize('admin', 'manager'), requireTwoFactorForAdmin];
 
 router.get(
   '/',
+  validateQuery(productsListQuerySchema),
   asyncHandler(async (req, res) => {
     const page = parsePagination(req.query, 200);
     const { items, total } = ProductModel.list(
