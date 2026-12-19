@@ -34,6 +34,14 @@ export function checkStellarMemo(memo: unknown): MemoValidation {
       return { valid: false, bytes, reason: 'memo contains control characters' };
     }
   }
+  // Guard against unpaired surrogates (invalid UTF-16). Those encode to the
+  // UTF-8 replacement sequence, so a memo that looks fine here could decode
+  // to different bytes than what gets put on the wire, effectively getting
+  // "truncated"/corrupted mid-character once it's re-encoded downstream
+  // (e.g. by a wallet or the Stellar SDK).
+  if (Buffer.from(memo, 'utf8').toString('utf8') !== memo) {
+    return { valid: false, bytes, reason: 'memo contains invalid UTF-8 (unpaired surrogate)' };
+  }
   return { valid: true, bytes };
 }
 
