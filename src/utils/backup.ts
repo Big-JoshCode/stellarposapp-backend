@@ -1,5 +1,7 @@
 import { mkdirSync, readdirSync, rmSync } from 'node:fs';
 import { basename, join } from 'node:path';
+import { mkdirSync, readdirSync, rmSync, statSync } from 'node:fs';
+import { join } from 'node:path';
 import { config } from '@/config/config';
 import { getDb } from '@/utils/database';
 import { logger } from '@/utils/logger';
@@ -32,8 +34,15 @@ export async function backupDatabase(dir = config.backup.dir, keep = config.back
 export function pruneBackups(dir: string, keep: number): string[] {
   const backups = readdirSync(dir)
     .filter((f) => f.startsWith(PREFIX) && f.endsWith('.db'))
-    .sort()
-    .reverse();
+    .map((name) => {
+      try {
+        return { name, mtimeMs: statSync(join(dir, name)).mtimeMs };
+      } catch {
+        return { name, mtimeMs: 0 };
+      }
+    })
+    .sort((a, b) => b.mtimeMs - a.mtimeMs)
+    .map((entry) => entry.name);
   const removed = backups.slice(Math.max(keep, 1));
   for (const f of removed) rmSync(join(dir, basename(f)));
   return removed;

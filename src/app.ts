@@ -61,7 +61,7 @@ export function createApp(): express.Express {
   app.use(helmet());
   app.use(
     cors({
-      origin: config.client.url,
+      origin: config.client.url.split(',').map((o) => o.trim()).filter(Boolean),
       credentials: true,
       methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
       allowedHeaders: ['Content-Type', 'Authorization', 'Idempotency-Key', 'X-Request-ID'],
@@ -145,7 +145,7 @@ export function createApp(): express.Express {
 
   // Version unversioned /api/* routes as alias to /api/v1/* (#129)
   app.use('/api', (req, _res, next) => {
-    if (!req.url.startsWith('/v1')) {
+    if (!req.url.startsWith('/v1/') && req.url !== '/v1') {
       req.url = `/v1${req.url}`;
     }
     next();
@@ -158,6 +158,7 @@ export function createApp(): express.Express {
   app.use('/api/v1/store', storeRoutes);
   app.use('/api/v1/products', productRoutes);
   app.use('/api/v1/customers', customerRoutes);
+  app.use('/api/v1/transactions/stream', transactionStreamRoutes);
   app.use('/api/v1/transactions', transactionRoutes);
   app.use('/api/v1/payments', paymentRoutes);
   app.use('/api/v1/analytics', analyticsRoutes);
@@ -167,7 +168,6 @@ export function createApp(): express.Express {
   app.use('/api/v1/audit', auditRoutes);
   app.use('/api/v1/disputes', disputeRoutes);
   app.use('/api/v1/stellar', stellarRoutes);
-  app.use('/api/v1/transactions', transactionStreamRoutes);
   app.use('/api/v1/merchant', merchantRoutes);
   app.use('/api/v1/orders', orderRoutes);
   app.use('/api/v1/withdrawals', withdrawalRoutes);

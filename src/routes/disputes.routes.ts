@@ -3,10 +3,11 @@ import Joi from 'joi';
 import { authenticate, authorize } from '@/middleware/auth.middleware';
 import { requireTwoFactorForAdmin } from '@/middleware/require2fa.middleware';
 import { notFound } from '@/middleware/error.middleware';
-import { validateBody } from '@/middleware/validate.middleware';
+import { validateBody, validateQuery } from '@/middleware/validate.middleware';
 import { DisputeModel, DISPUTE_REASONS, type DisputeStatus } from '@/models/dispute.model';
 import { asyncHandler, sendSuccess } from '@/utils/helpers';
 import { emit } from '@/services/realtime';
+import { disputesListQuerySchema } from '@/validation/query.validation';
 
 const router = Router();
 router.use(authenticate);
@@ -28,6 +29,8 @@ const VALID_STATUSES: DisputeStatus[] = ['open', 'under_review', 'resolved', 're
 router.get(
   '/',
   authorize('admin', 'manager'), requireTwoFactorForAdmin,
+  authorize('admin', 'manager'),
+  validateQuery(disputesListQuerySchema),
   asyncHandler(async (req, res) => {
     const status = VALID_STATUSES.find((s) => s === req.query.status);
     sendSuccess(res, DisputeModel.list(status ? { status } : {}));

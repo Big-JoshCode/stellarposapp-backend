@@ -12,11 +12,13 @@ import { Router, type Response } from 'express';
 import { authenticate, authorize } from '@/middleware/auth.middleware';
 import { requireTwoFactorForAdmin } from '@/middleware/require2fa.middleware';
 import { badRequest } from '@/middleware/error.middleware';
+import { validateQuery } from '@/middleware/validate.middleware';
 import { processingFeeCents } from '@/services/fees.service';
 import { getDb } from '@/utils/database';
 import { csvLine } from '@/utils/csv';
 import { asyncHandler, boundedInt } from '@/utils/helpers';
 import { logger } from '@/utils/logger';
+import { reportsExportQuerySchema } from '@/validation/query.validation';
 
 const router = Router();
 router.use(authenticate, authorize('admin', 'manager'), requireTwoFactorForAdmin);
@@ -137,6 +139,7 @@ function waitForDrain(res: Response): Promise<void> {
 /** GET /reports/export?type=transactions|payments[&limit=500][&cursor=...] */
 router.get(
   '/export',
+  validateQuery(reportsExportQuerySchema),
   asyncHandler(async (req, res) => {
     const rawType = String(req.query.type ?? 'transactions');
     if (!Object.prototype.hasOwnProperty.call(REPORTS, rawType)) {

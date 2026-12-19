@@ -265,3 +265,15 @@ export function requeueDeadLetter(id: string): boolean {
   }
   return false;
 }
+/** Removes all dead-letter entries from one queue or all queues. Returns the number purged. */
+export function purgeDeadLetters(queue?: QueueName): number {
+  if (!queues) return 0;
+  const sources = queue ? [queues.get(queue)] : [...queues.values()];
+  let removed = 0;
+  for (const q of sources) {
+    if (!q) continue;
+    removed += q.dead.length;
+    q.dead.splice(0, q.dead.length);
+  }
+  return removed;
+}
