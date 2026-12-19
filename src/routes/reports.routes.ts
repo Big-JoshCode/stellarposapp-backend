@@ -10,6 +10,7 @@
  */
 import { Router, type Response } from 'express';
 import { authenticate, authorize } from '@/middleware/auth.middleware';
+import { requireTwoFactorForAdmin } from '@/middleware/require2fa.middleware';
 import { badRequest } from '@/middleware/error.middleware';
 import { validateQuery } from '@/middleware/validate.middleware';
 import { processingFeeCents } from '@/services/fees.service';
@@ -20,7 +21,7 @@ import { logger } from '@/utils/logger';
 import { reportsExportQuerySchema } from '@/validation/query.validation';
 
 const router = Router();
-router.use(authenticate, authorize('admin', 'manager'));
+router.use(authenticate, authorize('admin', 'manager'), requireTwoFactorForAdmin);
 
 const BATCH_SIZE = 500;
 const MAX_ROWS = 1_000_000;

@@ -8,13 +8,14 @@
  * - Public (`publicStoreRouter`):
  *   - `GET /api/v1/store` — non-sensitive POS terminal bootstrap settings
  *     (store name, currency, tax rate, public Stellar checkout config).
- * - Admin / Manager (`adminStoreRouter`, `authenticate` + `authorize('admin', 'manager')`):
+ * - Admin / Manager (`adminStoreRouter`, `authenticate` + `authorize('admin', 'manager'), requireTwoFactorForAdmin`):
  *   - `GET /api/v1/store/wallet` — live Horizon balances for the store's
  *     receiving Stellar account.
  */
 import { Router } from 'express';
 import { config } from '@/config/config';
 import { authenticate, authorize } from '@/middleware/auth.middleware';
+import { requireTwoFactorForAdmin } from '@/middleware/require2fa.middleware';
 import { getAccountBalances, isValidPublicKey } from '@/services/stellar.service';
 import { asyncHandler, sendSuccess } from '@/utils/helpers';
 
@@ -43,7 +44,7 @@ publicStoreRouter.get(
   }),
 );
 
-adminStoreRouter.use(authenticate, authorize('admin', 'manager'));
+adminStoreRouter.use(authenticate, authorize('admin', 'manager'), requireTwoFactorForAdmin);
 
 /** Admin/Manager: live balances of the store's receiving Stellar account. */
 adminStoreRouter.get(

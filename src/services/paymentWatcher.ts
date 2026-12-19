@@ -28,24 +28,13 @@ function writeCursor(cursor: string): void {
 }
 
 /** One polling pass. Exported for tests and for manual triggering. */
-export async function pollOnce(account: string, retries = 3): Promise<number> {
+export async function pollOnce(account: string): Promise<number> {
   let cursor = readCursor();
   if (!cursor) {
     cursor = await horizon.latestCursor(account);
     writeCursor(cursor);
   }
-  let page;
-  let attempt = 0;
-  while (true) {
-    try {
-      page = await horizon.fetchPaymentsSince(account, cursor);
-      break;
-    } catch (err) {
-      attempt++;
-      if (attempt >= retries) throw err;
-      await new Promise((r) => setTimeout(r, 500 * attempt));
-    }
-  }
+  const page = await horizon.fetchPaymentsSince(account, cursor);
   let settled = 0;
   for (const payment of page.payments) {
     // Each confirmation is queued independently. Retries and the dead-letter
