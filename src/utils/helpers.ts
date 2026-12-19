@@ -10,6 +10,33 @@ export const asyncHandler =
     fn(req, res, next).catch(next);
   };
 
+/**
+ * Explicit allowlist of known timestamp fields. Matching by suffix alone
+ * (e.g. any key ending in "At"/"Date") would also catch unrelated numeric
+ * fields that merely happen to share that suffix, silently corrupting them
+ * into bogus ISO dates.
+ */
+const TIMESTAMP_KEYS = new Set([
+  'createdAt',
+  'updatedAt',
+  'completedAt',
+  'expiresAt',
+  'paidAt',
+  'canceledAt',
+  'cancelledAt',
+  'voidedAt',
+  'deletedAt',
+  'refundedAt',
+  'failedAt',
+  'fetchedAt',
+  'exportedAt',
+  'created_at',
+  'updated_at',
+  'completed_at',
+  'expires_at',
+  'paid_at',
+]);
+
 function formatDatesToIso(obj: unknown): unknown {
   if (obj === null || obj === undefined) return obj;
   if (obj instanceof Date) return obj.toISOString();
@@ -17,14 +44,7 @@ function formatDatesToIso(obj: unknown): unknown {
   if (typeof obj === 'object') {
     const out: Record<string, unknown> = {};
     for (const [k, v] of Object.entries(obj)) {
-      if (
-        (k.endsWith('At') ||
-          k.endsWith('Date') ||
-          k === 'created_at' ||
-          k === 'updated_at' ||
-          k === 'completed_at') &&
-        typeof v === 'number'
-      ) {
+      if (TIMESTAMP_KEYS.has(k) && typeof v === 'number') {
         out[k] = new Date(v > 1_000_000_000_000 ? v : v * 1000).toISOString();
       } else {
         out[k] = formatDatesToIso(v);
