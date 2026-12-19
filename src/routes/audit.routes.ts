@@ -1,7 +1,9 @@
 import { Router } from 'express';
 import { authenticate, authorize } from '@/middleware/auth.middleware';
+import { validateQuery } from '@/middleware/validate.middleware';
 import { getDb } from '@/utils/database';
 import { asyncHandler, paginatedResponse, parsePagination } from '@/utils/helpers';
+import { auditListQuerySchema } from '@/validation/query.validation';
 
 const router = Router();
 router.use(authenticate, authorize('admin'));
@@ -9,6 +11,7 @@ router.use(authenticate, authorize('admin'));
 /** GET /audit?userId=&action=POST&page=1 - newest first. Admin only. */
 router.get(
   '/',
+  validateQuery(auditListQuerySchema),
   asyncHandler(async (req, res) => {
     const page = parsePagination(req.query, 200);
     const clauses: string[] = [];

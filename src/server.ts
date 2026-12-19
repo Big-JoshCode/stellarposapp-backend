@@ -5,7 +5,7 @@ import { attachRealtime, closeRealtime } from '@/services/realtime';
 import { startPaymentConfirmationWorker } from '@/services/paymentConfirmation';
 import { startPaymentWatcher, stopPaymentWatcher } from '@/services/paymentWatcher';
 import { startBackupSchedule, stopBackupSchedule } from '@/utils/backup';
-import { closeDatabase, connectDatabase } from '@/utils/database';
+import { closeDatabase, connectDatabase, startWalCheckpoint, stopWalCheckpoint } from '@/utils/database';
 import { logger } from '@/utils/logger';
 import { connectRedis } from '@/utils/redis';
 import { closeQueues, flushQueues, setupQueues } from '@/utils/queue';
@@ -29,6 +29,7 @@ async function start(): Promise<void> {
   attachRealtime(server);
   startPaymentWatcher();
   startBackupSchedule();
+  startWalCheckpoint();
   startSettlementSchedule();
 
   server.listen(config.port, () => {
@@ -43,6 +44,7 @@ const shutdown = createShutdown({
   stopBackground: () => {
     stopPaymentWatcher();
     stopBackupSchedule();
+    stopWalCheckpoint();
     stopSettlementSchedule();
     stopOutboxWorker();
   },
