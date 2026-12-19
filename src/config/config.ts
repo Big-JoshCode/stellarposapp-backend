@@ -73,9 +73,13 @@ export const config = {
   outbox: {
     // Transactional outbox: email rows are committed with the sale and sent
     // asynchronously, so a retried transaction cannot send the mail twice.
-    pollIntervalMs: int('OUTBOX_POLL_INTERVAL_MS', 1_000),
+    pollIntervalMs: int('OUTBOX_POLL_INTERVAL_MS', 5_000),
     maxAttempts: int('OUTBOX_MAX_ATTEMPTS', 5),
     staleLockSeconds: int('OUTBOX_STALE_LOCK_SECONDS', 60),
+  },
+  settlement: {
+    intervalHours: int('SETTLEMENT_INTERVAL_HOURS', 24),
+    batchSize: int('SETTLEMENT_BATCH_SIZE', 100),
   },
   backup: {
     dir: str('BACKUP_DIR', './data/backups'),
