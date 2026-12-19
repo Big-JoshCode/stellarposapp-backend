@@ -49,8 +49,10 @@ const shutdown = createShutdown({
     stopOutboxWorker();
   },
   flushJobs: async (timeoutMs) => {
+    const start = Date.now();
     const queueRemaining = await flushQueues(timeoutMs);
-    await flushOutbox(timeoutMs);
+    const elapsed = Date.now() - start;
+    await flushOutbox(Math.max(0, timeoutMs - elapsed));
     return queueRemaining;
   },
   release: async () => {

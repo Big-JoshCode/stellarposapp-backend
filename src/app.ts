@@ -61,7 +61,7 @@ export function createApp(): express.Express {
   app.use(helmet());
   app.use(
     cors({
-      origin: config.client.url,
+      origin: config.client.url.split(',').map((o) => o.trim()).filter(Boolean),
       credentials: true,
       methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
       allowedHeaders: ['Content-Type', 'Authorization', 'Idempotency-Key', 'X-Request-ID'],
@@ -145,7 +145,7 @@ export function createApp(): express.Express {
 
   // Version unversioned /api/* routes as alias to /api/v1/* (#129)
   app.use('/api', (req, _res, next) => {
-    if (!req.url.startsWith('/v1')) {
+    if (!req.url.startsWith('/v1/') && req.url !== '/v1') {
       req.url = `/v1${req.url}`;
     }
     next();

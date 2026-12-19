@@ -5,6 +5,7 @@ import { validateQuery } from '@/middleware/validate.middleware';
 import { asyncHandler, sendSuccess } from '@/utils/helpers';
 import { listDeadLetters, QUEUE_NAMES, requeueDeadLetter, type QueueName } from '@/utils/queue';
 import { queuesDeadLettersQuerySchema } from '@/validation/query.validation';
+import { listDeadLetters, purgeDeadLetters, QUEUE_NAMES, requeueDeadLetter, type QueueName } from '@/utils/queue';
 
 const router = Router();
 router.use(authenticate, authorize('admin'));
@@ -32,6 +33,43 @@ router.post(
   asyncHandler(async (req, res) => {
     if (!requeueDeadLetter(req.params.id)) throw notFound('Dead-letter job');
     sendSuccess(res, { id: req.params.id, requeued: true });
+  }),
+);
+
+/** Validates that :name is a known queue name and returns it. */
+function requireQueueName(name: string): QueueName {
+  if (!(QUEUE_NAMES as readonly string[]).includes(name)) {
+    throw badRequest(`queue must be one of: ${QUEUE_NAMES.join(', ')}`);
+  }
+  return name as QueueName;
+}
+
+/** GET /:name/dead - dead-letter jobs for a specific queue. Admin only. */
+router.get(
+  '/:name/dead',
+  asyncHandler(async (req, res) => {
+    const queue = requireQueueName(req.params.name);
+    sendSuccess(res, listDeadLetters(queue));
+  }),
+);
+
+/** POST /:name/dead/:id/retry - re-enqueues a dead-letter job. Admin only. */
+router.post(
+  '/:name/dead/:id/retry',
+  asyncHandler(async (req, res) => {
+    requireQueueName(req.params.name);
+    if (!requeueDeadLetter(req.params.id)) throw notFound('Dead-letter job');
+    sendSuccess(res, { id: req.params.id, requeued: true });
+  }),
+);
+
+/** DELETE /:name/dead - purges all dead-letter jobs for a queue. Admin only. */
+router.delete(
+  '/:name/dead',
+  asyncHandler(async (req, res) => {
+    const queue = requireQueueName(req.params.name);
+    const removed = purgeDeadLetters(queue);
+    sendSuccess(res, { queue, removed });
   }),
 );
 
