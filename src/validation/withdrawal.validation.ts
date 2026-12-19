@@ -22,9 +22,11 @@ export const createWithdrawalSchema = Joi.object({
       then: Joi.forbidden(),
       otherwise: Joi.required(),
     }),
-  // Stellar amounts have at most seven decimal places.
+  // Stellar amounts have at most seven decimal places and must be strictly
+  // greater than zero: the lookahead rejects "0", "0.0", "0.0000000" and similar
+  // before the number is parsed, so no zero-value withdrawal reaches the database.
   amount: Joi.string()
-    .pattern(/^(0|[1-9]\d*)(\.\d{1,7})?$/)
+    .pattern(/^(?!0+(\.0+)?$)(0|[1-9]\d*)(\.\d{1,7})?$/)
     .custom((value: string, helpers) =>
       Number(value) > 0 ? value : helpers.error('number.positive'),
     )
