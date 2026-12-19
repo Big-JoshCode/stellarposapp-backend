@@ -143,12 +143,24 @@ export function boundedInt(value: unknown, fallback: number, min: number, max: n
   return Math.min(Math.max(n, min), max);
 }
 
-/** Uppercase base32 token without ambiguous characters (no 0/O, 1/I/L). */
+/**
+ * Uppercase base32 token without ambiguous characters (no 0/O, 1/I/L).
+ *
+ * Picks each character via rejection sampling instead of a raw
+ * `byte % alphabet.length`, which would introduce modulo bias: 256 isn't an
+ * exact multiple of the 30-character alphabet, so a plain modulo makes the
+ * first `256 % 30 = 16` characters ~12.5% more likely than the rest.
+ */
 export function randomToken(length: number): string {
   const alphabet = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
-  const bytes = randomBytes(length);
+  const limit = Math.floor(256 / alphabet.length) * alphabet.length;
   let out = '';
-  for (let i = 0; i < length; i++) out += alphabet[bytes[i] % alphabet.length];
+  while (out.length < length) {
+    const bytes = randomBytes(length - out.length);
+    for (let i = 0; i < bytes.length && out.length < length; i++) {
+      if (bytes[i] < limit) out += alphabet[bytes[i] % alphabet.length];
+    }
+  }
   return out;
 }
 
